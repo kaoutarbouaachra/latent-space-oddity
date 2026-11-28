@@ -1,0 +1,5 @@
+# A - different categories and backgrounds (sky / grass / road)
+_base_: base.yaml
+name: A
+dataset:
+  classes: [airplane, frog, truck]

@@ -1,0 +1,113 @@
+# Default settings shared by every experiment (overridden by dataset / configuration files).
+name: ???                 # configuration name (A, B, C, D, smoke...)
+seed: 0                   # VAE / variance training seed (data splits use data.split_seed)
+device: auto              # auto | cpu | cuda
+output_root: runs
+
+dataset:
+  name: ???
+  root: data
+  download: true
+  classes: ???
+
+data:
+  split_seed: 0
+  n_train_per_class: 1000
+  n_val_per_class: 200
+  n_test_per_class: 1000
+  dedupe: true            # never allow identical images in two splits
+
+model:
+  arch: mlp               # mlp (paper App. D) | conv
+  latent_dim: 2
+  encoder_hidden: [64, 32]
+  decoder_hidden: [32, 64]
+  activation: tanh        # smooth activations only (the metric needs decoder Jacobians)
+  min_encoder_std: 1.0e-4
+  conv: {channels: [32, 32], hidden: 1024}
+
+vae:                      # phase 1: encoder + decoder mean, decoder variance fixed
+  epochs: 800
+  batch_size: 128
+  lr: 8.0e-5
+  weight_decay: 1.0e-5    # L2 regularisation of App. D
+  decoder_variance: 0.01  # fixed homoscedastic sigma^2 of phase 1
+  learn_decoder_variance: false
+  recon_reduction: sum    # sum = exact Gaussian log-likelihood over the D pixels | mean = divided by D
+  kl_warmup_epochs: 0
+  early_stopping_patience: 100
+  n_eval_samples: 1
+
+variance:                 # phase 2: decoder variance, encoder and decoder mean frozen
+  latent: mean            # mean: z = m_phi(x) | sample: z ~ q_phi(z|x)
+  loss: nll               # nll (same loss for MLP and RBF) | mse_to_mlp_logvar (MVA protocol)
+  min_var: 1.0e-6         # numerical floor added to both variances
+  mlp:
+    hidden: [32, 64]
+    activation: tanh
+    epochs: 500
+    lr: 1.0e-3
+    batch_size: 128
+    patience: 50
+  rbf:
+    n_centers: 64         # K (paper: 64)
+    a: 2.0                # bandwidth factor (paper: 2)
+    zeta: 1.0e-6          # beta = W v + zeta -> sigma^2 = 1/zeta far from the data
+    bandwidth_rule: paper # paper (Eq. 12) | mva
+    parametrization: exp  # exp: W = exp(omega) | projected: W >= 0 by projection (paper)
+    kmeans_n_init: 10
+    epochs: 500
+    lr: 1.0e-2
+    batch_size: 128
+    patience: 50
+
+geometry:
+  eps: 0.0                # eps * I added to the decoder metrics (numerical positive-definiteness)
+  metrics: [euclidean, pullback, vae_mlp, rbf]
+  graph:
+    type: auto            # auto (grid if d = 2, else knn) | grid | knn
+    resolution: 128       # grid nodes per axis
+    connectivity: 16      # 8 | 16
+    margin: 0.25          # grid extends 25 % beyond the embeddings
+    knn_k: 10
+    n_sub: 2              # sub-segments per edge for the edge length
+  geodesic:
+    n_points: 20
+    optimizer: adam       # adam | lbfgs
+    max_iter: 300
+    lr: 1.0e-2
+    tol: 1.0e-4
+    patience: 20
+    batch_size: 64
+    upsample: 4           # sub-points per segment in the energy (prevents tunnelling through barriers)
+    eval_upsample: 8      # sub-points per segment for the reported lengths
+
+clustering:
+  algorithm: kmeans       # kmeans (Fréchet means on the grid for Riemannian metrics) | kmedoids
+  eval_split: test        # test (unseen images) | train (as in the paper)
+  n_subsets: 10
+  per_class: 100
+  n_init: 10
+  max_iter: 100
+  euclidean_graph_control: true   # Euclidean metric through the same graph machinery (control)
+  check_geodesics: {n_pairs: 50}
+
+m1:
+  grid_resolution: 150
+  margin: 0.25
+  ood_per_class: 300      # images of the classes absent from the configuration
+
+interpolation:
+  metrics: [pullback, vae_mlp, rbf]
+  pairs_per_case: 25
+  n_points: 20
+  close_quantile: 0.25
+  far_quantile: 0.75
+  n_fine: 200
+
+sensitivity:
+  n_centers: [16, 32, 64, 128]
+  a: [0.5, 1, 2, 4, 8]
+  zeta: [1.0e-6, 1.0e-4, 1.0e-2]
+  eval_val_subsets: 2
+  eval_test_subsets: 10

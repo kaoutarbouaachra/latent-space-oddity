@@ -1,0 +1,5 @@
+# D (optional) - the six classes
+_base_: base.yaml
+name: D
+dataset:
+  classes: [AbdomenCT, BreastMRI, CXR, ChestCT, Hand, HeadCT]

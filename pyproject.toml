@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lso"
+version = "0.1.0"
+description = "Latent Space Oddity revisited: Riemannian geometry of VAE latent spaces on Medical-MNIST and CIFAR-10"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "torch>=2.0",
+    "torchvision>=0.15",
+    "numpy>=1.23",
+    "scipy>=1.9",
+    "scikit-learn>=1.2",
+    "matplotlib>=3.6",
+    "pandas>=1.5",
+    "omegaconf>=2.3",
+    "pillow>=9.0",
+    "tqdm>=4.64",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+[tool.setuptools.packages.find]
+include = ["lso*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,5 @@
+# B - potentially close anatomical content
+_base_: base.yaml
+name: B
+dataset:
+  classes: [AbdomenCT, ChestCT, CXR]

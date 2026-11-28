@@ -1,0 +1,5 @@
+# D (optional) - the ten classes
+_base_: base.yaml
+name: D
+dataset:
+  classes: [airplane, automobile, bird, cat, deer, dog, frog, horse, ship, truck]

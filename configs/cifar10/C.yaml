@@ -1,0 +1,5 @@
+# C - animals with similar textures and colours (expected hardest)
+_base_: base.yaml
+name: C
+dataset:
+  classes: [cat, deer, dog]

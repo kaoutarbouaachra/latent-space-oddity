@@ -1,0 +1,38 @@
+# Tiny end-to-end run on synthetic 16x16 images (CPU, a few minutes). Used to check the code.
+_base_: base.yaml
+name: smoke
+dataset:
+  name: synthetic
+  classes: [hbar, vbar, blob]
+  synthetic: {n_per_class: 500, size: 16, seed: 0}
+data:
+  n_train_per_class: 200
+  n_val_per_class: 50
+  n_test_per_class: 200
+vae:
+  epochs: 60
+  batch_size: 64
+  lr: 2.0e-3
+  early_stopping_patience: 30
+variance:
+  mlp: {epochs: 60, patience: 20}
+  rbf: {n_centers: 16, epochs: 60, patience: 20}
+geometry:
+  graph: {resolution: 48}
+  geodesic: {max_iter: 60}
+clustering:
+  n_subsets: 2
+  per_class: 50
+  n_init: 3
+  check_geodesics: {n_pairs: 10}
+m1:
+  grid_resolution: 48
+  ood_per_class: 0
+interpolation:
+  pairs_per_case: 3
+sensitivity:
+  n_centers: [8, 16]
+  a: [1, 2]
+  zeta: [1.0e-6, 1.0e-2]
+  eval_val_subsets: 1
+  eval_test_subsets: 2

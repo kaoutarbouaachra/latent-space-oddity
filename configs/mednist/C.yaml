@@ -1,0 +1,5 @@
+# C - same acquisition modality (CT): separation no longer driven by the modality
+_base_: base.yaml
+name: C
+dataset:
+  classes: [AbdomenCT, ChestCT, HeadCT]

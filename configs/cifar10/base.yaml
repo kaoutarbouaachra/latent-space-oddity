@@ -1,0 +1,9 @@
+# CIFAR-10: 32x32x3 colour images, D = 3072. Train/val drawn from the official train set,
+# test from the official test set. A 2-D MLP VAE is very weak on natural images, so the
+# convolutional VAE (inspired by Sec. 5.4 of the paper) is the default here; smooth
+# activations only. Groups are fixed before looking at any result.
+_base_: ../base.yaml
+dataset:
+  name: cifar10
+model:
+  arch: conv

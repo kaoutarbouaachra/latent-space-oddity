@@ -1,0 +1,4 @@
+# Medical-MNIST (MedNIST, MONAI release): 58 954 grey-level 64x64 images, D = 4096.
+_base_: ../base.yaml
+dataset:
+  name: mednist

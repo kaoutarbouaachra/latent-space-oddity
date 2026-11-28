@@ -1,0 +1,5 @@
+# A - different modalities and anatomies (expected easiest)
+_base_: base.yaml
+name: A
+dataset:
+  classes: [Hand, BreastMRI, HeadCT]
