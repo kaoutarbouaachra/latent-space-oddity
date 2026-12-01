@@ -39,11 +39,15 @@ class GeodesicGraph:
         self.kind = kind
         self.memory_budget = memory_budget
         self.k_attach = int(k_attach)
+        e_len = np.linalg.norm(self.nodes[self.edges[:, 0]] - self.nodes[self.edges[:, 1]], axis=1)
+        # latent length of one sub-segment: the shortest edges are cut into n_sub pieces and longer
+        # edges (diagonals, knight moves, long k-NN / MST edges) proportionally more, so that no
+        # edge can jump over a region of high cost (e.g. an RBF barrier) between two sub-points
+        self.max_step = float(np.percentile(e_len, 10)) / self.n_sub
         self.weights = self.segment_lengths(self.nodes[self.edges[:, 0]], self.nodes[self.edges[:, 1]])
         N = len(self.nodes)
         self.csr = csr_matrix((self.weights, (self.edges[:, 0], self.edges[:, 1])), shape=(N, N))
         self.tree = cKDTree(self.nodes)
-        e_len = np.linalg.norm(self.nodes[self.edges[:, 0]] - self.nodes[self.edges[:, 1]], axis=1)
         self.local_radius = 3.0 * float(np.median(e_len))
 
     # ------------------------------------------------------------------ constructors
@@ -92,21 +96,33 @@ class GeodesicGraph:
     # ------------------------------------------------------------------ lengths
     @torch.no_grad()
     def segment_lengths(self, a: np.ndarray, b: np.ndarray, n_sub: Optional[int] = None) -> np.ndarray:
-        """Riemannian lengths of the straight segments [a_i, b_i], each cut into n_sub pieces."""
+        """Riemannian lengths of the straight segments [a_i, b_i].
+
+        Segment i is cut into max(n_sub, ceil(|b_i - a_i| / max_step)) pieces (at most 1024), i.e.
+        sub-points are never further apart than ``max_step``."""
+        a = np.asarray(a, dtype=np.float32)
+        b = np.asarray(b, dtype=np.float32)
         n_sub = int(n_sub or self.n_sub)
         if len(a) == 0:
             return np.zeros(0)
         if self.manifold.is_euclidean:
-            return np.linalg.norm(np.asarray(a, np.float64) - np.asarray(b, np.float64), axis=1)
-        probe = self.manifold.embed(torch.as_tensor(a[:1], dtype=torch.float32, device=self.device))
+            return np.linalg.norm(a.astype(np.float64) - b.astype(np.float64), axis=1)
+        L = np.linalg.norm(a - b, axis=1)
+        step = getattr(self, "max_step", None)
+        n = np.full(len(a), n_sub) if not step else np.maximum(n_sub, np.ceil(L / step)).astype(int)
+        n = np.minimum(n, 1024)
+        probe = self.manifold.embed(torch.as_tensor(a[:1], device=self.device))
         P = probe.shape[-1]
-        bs = int(max(16, self.memory_budget // ((n_sub + 1) * P)))
-        out = []
-        for i in range(0, len(a), bs):
-            za = torch.as_tensor(a[i:i + bs], dtype=torch.float32, device=self.device)
-            zb = torch.as_tensor(b[i:i + bs], dtype=torch.float32, device=self.device)
-            out.append(self.manifold.curve_length(straight_line(za, zb, n_sub + 1)).double().cpu().numpy())
-        return np.concatenate(out)
+        out = np.empty(len(a))
+        for m in np.unique(n):
+            sel = np.flatnonzero(n == m)
+            bs = int(max(1, self.memory_budget // ((m + 1) * P)))
+            for i in range(0, len(sel), bs):
+                s = sel[i:i + bs]
+                za = torch.as_tensor(a[s], device=self.device)
+                zb = torch.as_tensor(b[s], device=self.device)
+                out[s] = self.manifold.curve_length(straight_line(za, zb, int(m) + 1)).double().cpu().numpy()
+        return out
 
     def attach(self, Z: np.ndarray, k: Optional[int] = None) -> Tuple[np.ndarray, np.ndarray]:
         """The k nearest graph nodes of each point (n, k) and the Riemannian costs of the
@@ -155,6 +171,14 @@ class GeodesicGraph:
     def initial_curves(self, Z0: np.ndarray, Z1: np.ndarray, n_points: int) -> Tuple[torch.Tensor, np.ndarray]:
         """Graph shortest paths between paired points, resampled to ``n_points`` latent points.
         Returns the curves (B, n_points, d) and the graph lengths (B,)."""
+        polys, glen = self.paths(Z0, Z1, n_sub_direct=max(64, 4 * n_points))
+        curves = np.stack([resample_polyline(p, n_points) for p in polys])
+        return torch.as_tensor(curves, dtype=torch.float32), glen
+
+    def paths(self, Z0: np.ndarray, Z1: np.ndarray, n_sub_direct: int = 80):
+        """Graph shortest paths between paired points as latent polylines (list of (m_b, d) arrays,
+        from Z0[b] to Z1[b]) and their graph lengths (B,). The direct segment is used instead when it
+        is shorter (its length computed with ``n_sub_direct`` sub-segments)."""
         Z0 = np.asarray(Z0, dtype=np.float32)
         Z1 = np.asarray(Z1, dtype=np.float32)
         i0, c0 = self.attach(Z0)
@@ -164,8 +188,8 @@ class GeodesicGraph:
         inv = inv.reshape(B, k)
         dist, pred = self.shortest_from(uniq, return_predecessors=True)
         dist = _finite(dist)
-        direct = self.segment_lengths(Z0, Z1, n_sub=max(64, 4 * n_points))   # fine: must not jump barriers
-        curves, glen = [], np.zeros(B)
+        direct = self.segment_lengths(Z0, Z1, n_sub=n_sub_direct)   # fine: must not jump barriers
+        polys, glen = [], np.zeros(B)
         for b in range(B):
             tot = c0[b][:, None] + dist[inv[b]][:, i1[b]] + c1[b][None, :]     # (k, k)
             a, e = np.unravel_index(np.argmin(tot), tot.shape)
@@ -179,8 +203,8 @@ class GeodesicGraph:
                 poly = np.stack([Z0[b], Z1[b]])
             else:
                 poly = np.concatenate([Z0[b][None], self.nodes[path[::-1]], Z1[b][None]])
-            curves.append(resample_polyline(poly, n_points))
-        return torch.as_tensor(np.stack(curves), dtype=torch.float32), glen
+            polys.append(poly)
+        return polys, glen
 
 
 def _finite(dist: np.ndarray) -> np.ndarray:

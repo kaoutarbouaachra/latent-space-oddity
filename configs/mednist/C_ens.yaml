@@ -1,0 +1,12 @@
+# C with an ensemble of 10 decoders (see A_ens.yaml): stability study on the negative case.
+_base_: C.yaml
+name: C_ens
+model:
+  n_decoders: 10
+vae:
+  decoder_sampling: split
+geometry:
+  metrics: [euclidean, pullback, vae_mlp, rbf, ensemble]
+  geodesic: {batch_size: 16}
+interpolation:
+  metrics: [pullback, vae_mlp, rbf, ensemble]

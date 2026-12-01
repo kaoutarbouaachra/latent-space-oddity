@@ -2,7 +2,7 @@
 
 * :class:`MLPVariance` - the "standard VAE" variance: an MLP with a positive (softplus) output.
   Away from the data it extrapolates arbitrarily (often to a small variance).
-* :class:`RBFVariance` - the authors' network (Sec. 4.1, Eq. 11-12). It models the precision
+* :class:`RBFVariance` - the authors' network (Sec. 4.1, Eq. 10-11). It models the precision
 
       beta(z) = 1 / sigma^2(z) = W v(z) + zeta,   v_k(z) = exp(-lambda_k ||z - c_k||^2),
 
@@ -60,9 +60,10 @@ def rbf_centers_and_bandwidths(z: np.ndarray, n_centers: int, a: float, seed: in
                                rule: str = "paper", n_init: int = 10) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """k-means centres and RBF bandwidths.
 
-    rule="paper": lambda_k = 0.5 * (a * mean_j ||z_j - c_k||)^-2   (Eq. 12)
-    rule="mva"  : lambda_k = 0.5 * (a * sqrt(min_dim mean_j (z_j - c_k)^2_dim))^-2
-                  (variant used in the MVA reproduction, kept for comparison)
+    rule="paper": lambda_k = 0.5 * (a * mean_j ||z_j - c_k||)^-2   (Eq. 11; the paper uses a = 2)
+    rule="code" : lambda_k = 0.5 * (a * sqrt(min_dim mean_j (z_j - c_k)^2_dim))^-2
+                  (rule of the first author's public code, geometric_ml/python/example2.py, where
+                  a = 1.25; also used by the MVA reproduction; "mva" is accepted as an alias)
     """
     km = KMeans(n_clusters=n_centers, n_init=n_init, random_state=seed).fit(z)
     centers, assign = km.cluster_centers_, km.labels_
@@ -71,7 +72,7 @@ def rbf_centers_and_bandwidths(z: np.ndarray, n_centers: int, a: float, seed: in
         pts = z[assign == k]
         if rule == "paper":
             spread[k] = np.linalg.norm(pts - centers[k], axis=1).mean() if len(pts) else 0.0
-        elif rule == "mva":
+        elif rule in ("code", "mva"):
             spread[k] = np.sqrt(((pts - centers[k]) ** 2).mean(0).min()) if len(pts) else 0.0
         else:
             raise ValueError(rule)

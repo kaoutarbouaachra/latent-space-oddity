@@ -10,7 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np  # noqa: E402
 
 from lso.data import build_data, load_raw  # noqa: E402
-from lso.utils import experiment_dir, load_json, parse_cli  # noqa: E402
+from lso.experiments.common import pixel_diagnostic  # noqa: E402
+from lso.utils import experiment_dir, load_json, parse_cli, save_json  # noqa: E402
 from lso.viz import plots  # noqa: E402
 
 if __name__ == "__main__":
@@ -23,7 +24,16 @@ if __name__ == "__main__":
     print(f"classes {data.class_names} | image shape {data.image_shape} | D = {data.D}")
     print(f"train {len(data.y_train)} | val {len(data.y_val)} | test {len(data.y_test)}")
     print("split report:", load_json(exp / "data_report.json")["split"])
-    idx = np.concatenate([np.flatnonzero(data.y_train == k)[:6] for k in range(data.n_classes)])
-    x = data.x_train[idx].numpy()
-    plots.plot_reconstructions(x, x, data.image_shape, exp / "figures" / "samples", n=len(idx))
-    print(f"splits written to {exp / 'splits.json'}")
+    if not (exp / "figures" / "samples.png").exists():
+        idx = np.concatenate([np.flatnonzero(data.y_train == k)[:6] for k in range(data.n_classes)])
+        x = data.x_train[idx].numpy()
+        plots.plot_reconstructions(x, x, data.image_shape, exp / "figures" / "samples", n=len(idx))
+    print(f"splits in {exp / 'splits.json'}")
+    # difficulty of the configuration, measured on the train set only (no VAE, no test image)
+    if (exp / "pixel_diagnostic.json").exists():
+        diag = load_json(exp / "pixel_diagnostic.json")
+    else:
+        diag = pixel_diagnostic(data, cfg.clustering, seed=cfg.data.split_seed)
+        save_json(diag, exp / "pixel_diagnostic.json")
+    print(f"pixel-space k-means on train subsets: ARI {diag['pixel_kmeans_ari_mean']:.3f} "
+          f"± {diag['pixel_kmeans_ari_std']:.3f} | contingency (classes x clusters) {diag['contingency_subset0']}")

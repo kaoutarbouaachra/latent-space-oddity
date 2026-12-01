@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import random
 import sys
 import time
@@ -62,11 +63,20 @@ def _json_default(obj: Any):
     raise TypeError(f"Not JSON serialisable: {type(obj)}")
 
 
+def atomic_path(path: Path) -> Path:
+    """Temporary sibling of ``path`` (same suffix) for write-then-rename: readers running in
+    parallel never see a half-written file, and an interrupted job leaves no truncated file."""
+    path = Path(path)
+    return path.with_name(f".{path.stem}.{os.getpid()}.tmp{path.suffix}")
+
+
 def save_json(obj: Any, path: str | Path) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w") as f:
+    tmp = atomic_path(path)
+    with open(tmp, "w") as f:
         json.dump(obj, f, indent=2, default=_json_default)
+    os.replace(tmp, path)
 
 
 def load_json(path: str | Path) -> Any:

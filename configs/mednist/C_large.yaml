@@ -1,0 +1,8 @@
+# C with a larger VAE (encoder 256-128, decoder 128-256; everything else unchanged): checks that
+# the ranking of the metrics does not depend on the VAE. Same splits as C (deterministic from
+# split_seed), separate run directory.
+_base_: C.yaml
+name: C_large
+model:
+  encoder_hidden: [256, 128]
+  decoder_hidden: [128, 256]

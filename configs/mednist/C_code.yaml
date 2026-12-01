@@ -1,0 +1,12 @@
+# C with the RBF choices of the first author's public code (github.com/georgiosarvanitidis/
+# geometric_ml, python/example2.py) instead of the paper's text: bandwidths from the smallest
+# per-dimension spread (x 1.25), zeta = 1 / (1000 x mean std)^2, RBF fitted by regressing its
+# log-variance onto the standard variance network. Same splits as C.
+_base_: C.yaml
+name: C_code
+variance:
+  loss: mse_to_mlp_logvar
+  rbf:
+    bandwidth_rule: code
+    a: 1.25
+    zeta_rule: code

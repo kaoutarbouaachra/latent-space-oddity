@@ -1,10 +1,11 @@
 """Geodesics by direct minimisation of the discrete curve energy.
 
-The paper solves the geodesic ODE (Eq. 7) as a boundary value problem (Matlab bvp5c). Following
-the later work of the same group (Arvanitidis et al., AISTATS 2019; Shao et al., 2018; the
-StochMan library) we minimise the discrete energy of a piecewise-linear curve with fixed end
-points, starting from a straight line or from a graph shortest path (``graph.py``). No
-Christoffel symbols or second derivatives are needed, and many curves are solved in parallel.
+The paper solves the geodesic ODE (Eq. 7) as a boundary value problem ("our implementation uses
+bvp5c from Matlab"). We follow later practice instead: a graph shortest path as initialisation
+(as in Arvanitidis et al., AISTATS 2019, ``graph.py``), then direct minimisation of the discrete
+energy of a piecewise-linear curve with fixed end points (as in Shao et al., 2018 and the
+StochMan library). No Christoffel symbols or second derivatives are needed, and many curves are
+solved in parallel.
 
 Each curve's energy is divided by its initial energy, so curves whose energies differ by orders
 of magnitude (e.g. curves crossing an RBF barrier) are optimised at the same pace.
@@ -97,7 +98,13 @@ def _optimize_chunk(manifold: LatentManifold, init: torch.Tensor, max_iter: int,
     if inner.shape[1] == 0 or max_iter == 0:
         return curves, torch.ones(B, dtype=torch.bool, device=curves.device), 0
 
+    def grad_norm(x0):
+        x = x0.detach().clone().requires_grad_(True)
+        (g,) = torch.autograd.grad((energy(full(x)) / e0).sum(), x)
+        return g.flatten(1).norm(dim=1)
+
     if optimizer == "lbfgs":
+        g_init = grad_norm(inner)
         opt = torch.optim.LBFGS([inner], lr=1.0, max_iter=max_iter, line_search_fn="strong_wolfe",
                                 tolerance_grad=1e-9, tolerance_change=1e-12, history_size=20)
 
@@ -108,14 +115,14 @@ def _optimize_chunk(manifold: LatentManifold, init: torch.Tensor, max_iter: int,
             return loss
 
         opt.step(closure)
-        it = max_iter
+        it = opt.state[inner].get("n_iter", max_iter)
         with torch.no_grad():
             e = energy(full(inner))
             better = e < best_e
             best_inner[better] = inner.detach()[better]
-            best_e = torch.minimum(e, best_e)
-            converged = torch.ones(B, dtype=torch.bool, device=curves.device)
-        return full(best_inner), converged, it
+        # converged: the gradient was reduced by three orders of magnitude (float32 floor ~1e-5)
+        converged = grad_norm(best_inner) <= 1e-3 * g_init + 1e-7
+        return full(best_inner).detach(), converged, it
 
     opt = torch.optim.Adam([inner], lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max_iter, eta_min=lr * 0.01)
@@ -185,7 +192,8 @@ def refine_frechet_mean(manifold: LatentManifold, center: torch.Tensor, members:
     optimal energy with respect to the free end point is the partial derivative of E at the
     optimal interior points. We therefore alternate (i) geodesic solves from c to every member
     and (ii) an Adam step on c."""
-    geodesic_kwargs = geodesic_kwargs or {}
+    geodesic_kwargs = dict(geodesic_kwargs or {})
+    up = int(geodesic_kwargs.get("upsample", 4))
     c = center.detach().clone().requires_grad_(True)
     opt = torch.optim.Adam([c], lr=lr)
     curves = init_curves
@@ -199,6 +207,6 @@ def refine_frechet_mean(manifold: LatentManifold, center: torch.Tensor, members:
         curves = res.curves
         opt.zero_grad()
         full = torch.cat([c.view(1, 1, -1).expand(len(members), 1, -1), curves[:, 1:]], dim=1)
-        (2 * manifold.curve_energy(full)).sum().backward()
+        (2 * manifold.curve_energy(upsample_curves(full, up))).sum().backward()
         opt.step()
     return c.detach(), curves

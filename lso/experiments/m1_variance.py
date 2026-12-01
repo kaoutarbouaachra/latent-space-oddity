@@ -5,8 +5,12 @@ Outputs
 figures/m1_variance_maps     mean per-pixel variance (1/D) sum_j sigma_j^2(z), MLP vs RBF (log10)
 figures/m1_jacobian_maps     ||J_mu||_F^2, ||J_sigma||_F^2 (MLP, RBF)  (log10)
 figures/m1_volume_maps       log sqrt(det M(z)) for pullback / standard VAE / RBF metrics
+figures/m1_ensemble_maps     decoder ensembles only: disagreement of the decoders (variance of their
+                             outputs, averaged over pixels) and log sqrt(det G), G = E_s[J_s^T J_s]
 figures/m1_reliability       calibration of sigma^2 against squared residuals (test)
-results/m1_variance.json     NLL per pixel, calibration, OOD classes
+results/m1_variance.json     NLL per pixel, calibration, OOD classes (fraction of OOD images whose
+                             variance exceeds 10x the in-distribution median, distance to the
+                             nearest RBF centre in kernel widths)
 results/m1_maps.npz          the raw grids (for custom figures)
 """
 from __future__ import annotations
@@ -53,21 +57,43 @@ def run_m1(cfg) -> None:
         pool = "test" if "test" in set(np.unique(raw.pool)) else None
         ood = sample_out_of_distribution(raw, d.class_names, cfg.m1.ood_per_class, cfg.data.split_seed, pool)
         rbf = variances["rbf"]
+        widths = (1.0 / torch.sqrt(2.0 * rbf.lambdas.cpu()))                      # kernel std of each centre
+
+        def per_image(z):
+            """mean sigma^2 per image for each network, and distance to the nearest RBF centre in
+            units of that centre's kernel width"""
+            dist = torch.cdist(z, rbf.centers.cpu())
+            nn = dist.argmin(1)
+            ratio = dist.gather(1, nn[:, None])[:, 0] / widths[nn]
+            return {n: batched(net.variance, z, ctx.device).mean(1) for n, net in variances.items()}, ratio, dist.min(1).values
+
+        z_in = torch.as_tensor(Z["test"])
+        v_in, ratio_in, dist_in = per_image(z_in)
+        thresholds = {n: 10.0 * v.median().item() for n, v in v_in.items()}            # "flagged": 10x the typical variance
+        results["in_distribution"] = {
+            "median_image_variance": {n: v.median().item() for n, v in v_in.items()},
+            "median_dist_to_nearest_rbf_center": dist_in.median().item(),
+            "median_dist_in_kernel_widths": ratio_in.median().item(),
+            "rbf_kernel_width": {"median": widths.median().item(), "min": widths.min().item(), "max": widths.max().item()},
+        }
         for cname, x in ood.items():
             z = batched(lambda t: vae.encode(t)[0], x, ctx.device)
             mu = batched(vae.decode, z, ctx.device)
-            dist_c = torch.cdist(z, rbf.centers.cpu()).min(1).values
-            entry = {}
+            v_img, ratio, dist = per_image(z)
+            entry = {"mse": ((x - mu) ** 2).mean().item(),
+                     "median_dist_to_nearest_rbf_center": dist.median().item(),
+                     "median_dist_in_kernel_widths": ratio.median().item()}
             for name, net in variances.items():
-                var = batched(net.variance, z, ctx.device)
-                rep = variance_report(x, mu, var)
+                rep = variance_report(x, mu, batched(net.variance, z, ctx.device))
                 entry[name] = {k: rep[k] for k in ("nll_per_pixel", "mean_variance", "mean_standardized_sq_residual",
                                                    "spearman_var_vs_r2")}
-            entry["mse"] = ((x - mu) ** 2).mean().item()
-            entry["mean_dist_to_nearest_rbf_center"] = dist_c.mean().item()
+                entry[name]["median_image_variance"] = v_img[name].median().item()
+                entry[name]["fraction_flagged"] = (v_img[name] > thresholds[name]).float().mean().item()
             results["ood"][cname] = entry
-        z_in = torch.as_tensor(Z["test"])
-        results["in_distribution_mean_dist_to_nearest_rbf_center"] = torch.cdist(z_in, rbf.centers.cpu()).min(1).values.mean().item()
+            ctx.logger.info(f"[M1] OOD {cname}: flagged by RBF {entry['rbf']['fraction_flagged']:.2f}, by MLP "
+                            f"{entry['mlp']['fraction_flagged']:.2f} | distance to nearest centre "
+                            f"{entry['median_dist_in_kernel_widths']:.2f} kernel widths "
+                            f"(in-distribution {results['in_distribution']['median_dist_in_kernel_widths']:.2f})")
 
     # ---------------- latent maps (d = 2 only)
     if cfg.model.latent_dim == 2:
@@ -87,6 +113,11 @@ def run_m1(cfg) -> None:
         maps["jsigma2_rbf"] = jn_rbf["jsigma2"].cpu().numpy()
         for name in ("pullback", "vae_mlp", "rbf"):
             maps[f"logvol_{name}"] = mans[name].log_volume(g).cpu().numpy()
+        ensemble = hasattr(vae.decoder_mean, "disagreement")
+        if ensemble:   # decoder ensemble: disagreement of the decoders and volume of G = E_s[J_s^T J_s]
+            with torch.no_grad():
+                maps["disagreement"] = batched(vae.decoder_mean.disagreement, g, ctx.device).numpy()
+            maps["logvol_ensemble"] = manifolds_for(ctx, vae, variances, ["ensemble"])["ensemble"].log_volume(g).cpu().numpy()
         maps = {k: v.reshape(res, res) for k, v in maps.items()}
         np.savez_compressed(ctx.res("m1_maps.npz"), extent=np.asarray(extent), **maps)
 
@@ -104,4 +135,10 @@ def run_m1(cfg) -> None:
                                 "log $\\sqrt{\\det M}$ - standard VAE": maps["logvol_vae_mlp"],
                                 "log $\\sqrt{\\det M}$ - RBF": maps["logvol_rbf"]},
                                extent, zall, yall, d.class_names, ctx.fig("m1_volume_maps"), ncols=3)
+        if ensemble:
+            plots.plot_latent_maps({"log10 decoder disagreement": L(maps["disagreement"]),
+                                    "log $\\sqrt{\\det G}$ - ensemble": maps["logvol_ensemble"],
+                                    "log $\\sqrt{\\det M}$ - mean decoder": maps["logvol_pullback"]},
+                                   extent, zall, yall, d.class_names, ctx.fig("m1_ensemble_maps"), ncols=3,
+                                   shared=[["log $\\sqrt{\\det G}$ - ensemble", "log $\\sqrt{\\det M}$ - mean decoder"]])
     save_json(results, ctx.res("m1_variance.json"))

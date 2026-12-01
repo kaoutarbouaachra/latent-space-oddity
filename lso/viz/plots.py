@@ -1,6 +1,7 @@
 """Figures (sober style, saved as PDF + PNG)."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Callable, Dict, Optional, Sequence
 
@@ -20,14 +21,29 @@ plt.rcParams.update({
 CLASS_COLORS = plt.get_cmap("tab10").colors
 METRIC_LABELS = {"euclidean": "Euclidean", "pullback": "Pullback $J_\\mu^\\top J_\\mu$",
                  "vae_mlp": "Standard VAE (MLP $\\sigma$)", "rbf": "RBF $\\sigma$ (authors)",
-                 "euclidean_graph": "Euclidean (graph control)"}
+                 "euclidean_graph": "Euclidean (graph control)", "ref_pixels": "Pixels (reference)",
+                 "ref_pca50": "PCA-50 (reference)", "ref_pca2": "PCA-2 (reference)",
+                 "ensemble": "Ensemble $\\mathbb{E}_s[J_s^\\top J_s]$",
+                 "ensemble_mc256": "Ensemble, code estimator (256 pts)",
+                 "ensemble_mc4096": "Ensemble, code estimator (4096 pts)"}
+
+
+def geometry_label(key: str) -> str:
+    """Label of a metric name or of a "config:metric" key (M6)."""
+    if ":" in key:
+        cfg, m = key.split(":", 1)
+        return f"{cfg}: {METRIC_LABELS.get(m, m)}"
+    return METRIC_LABELS.get(key, key)
 
 
 def save(fig, path: Path):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(path.with_suffix(".pdf"))
-    fig.savefig(path.with_suffix(".png"), dpi=150)
+    for suffix, kw in ((".pdf", {}), (".png", {"dpi": 150})):
+        target = path.with_suffix(suffix)
+        tmp = target.with_name(f".{target.stem}.{os.getpid()}.tmp{suffix}")
+        fig.savefig(tmp, **kw)
+        os.replace(tmp, target)
     plt.close(fig)
 
 
@@ -122,10 +138,12 @@ def plot_latent_maps(maps: Dict[str, np.ndarray], extent, Z: np.ndarray, y: np.n
     for group in shared:
         vals = np.concatenate([np.ravel(maps[g]) for g in group if g in maps])
         vals = vals[np.isfinite(vals)]
+        if len(vals) == 0:
+            continue
         for g in group:
             vlims[g] = (np.percentile(vals, 1), np.percentile(vals, 99))
     for ax, name in zip(axes.ravel(), names):
-        A = maps[name]
+        A = np.where(np.isfinite(maps[name]), maps[name], np.nan)
         vmin, vmax = vlims.get(name, (np.nanpercentile(A, 1), np.nanpercentile(A, 99)))
         im = ax.imshow(A.T, origin="lower", extent=extent, aspect="auto", vmin=vmin, vmax=vmax)
         ax.scatter(Z[:, 0], Z[:, 1], s=1.0, c=[CLASS_COLORS[k % 10] for k in y], alpha=0.35, lw=0)
@@ -260,7 +278,8 @@ def plot_curves_on_map(background: np.ndarray, extent, curves: Dict[str, np.ndar
     fig, ax = plt.subplots(figsize=(4.2, 4.0))
     ax.imshow(background.T, origin="lower", extent=extent, aspect="auto", cmap="Greys", alpha=0.6)
     ax.scatter(Z[:, 0], Z[:, 1], s=1.5, c=[CLASS_COLORS[k % 10] for k in y], alpha=0.4, lw=0)
-    styles = {"euclidean": ("k", "--"), "pullback": ("#55A868", "-"), "vae_mlp": ("#8172B2", "-"), "rbf": ("#C44E52", "-")}
+    styles = {"euclidean": ("k", "--"), "pullback": ("#55A868", "-"), "vae_mlp": ("#8172B2", "-"), "rbf": ("#C44E52", "-"),
+              "ensemble": ("#DD8452", "-")}
     for name, cs in curves.items():
         col, ls = styles.get(name, ("C0", "-"))
         for i, c in enumerate(cs):
@@ -310,6 +329,52 @@ def plot_grouped_box(df, value: str, group: str, hue: str, path: Path, hue_order
     ax.set_xticks(np.arange(len(groups)))
     ax.set_xticklabels(groups)
     ax.set_ylabel(value)
+    ax.legend(frameon=False, fontsize=7)
+    save(fig, path)
+
+
+# --------------------------------------------------------------------------------------
+# M6
+# --------------------------------------------------------------------------------------
+
+
+def plot_cv_boxes(df, value: str, path: Path, order: Sequence[str], ylabel: str = "CV over seeds"):
+    """Per-pair coefficients of variation across seeds: one box per geometry and pair type (log scale)."""
+    fig, ax = plt.subplots(figsize=(max(4.0, 0.95 * len(order) + 1.5), 3.0))
+    width = 0.38
+    for j, (ptype, col) in enumerate((("intra", "#4C72B0"), ("inter", "#C44E52"))):
+        data = [np.maximum(df[(df.geometry == g) & (df.pair_type == ptype)][value].values, 1e-6) for g in order]
+        pos = np.arange(len(order)) + (j - 0.5) * width
+        keep = [i for i, x in enumerate(data) if len(x)]
+        bp = ax.boxplot([data[i] for i in keep], positions=pos[keep], widths=width * 0.9, patch_artist=True,
+                        showfliers=False)
+        for patch in bp["boxes"]:
+            patch.set_facecolor(col)
+            patch.set_alpha(0.55)
+        ax.plot([], [], color=col, lw=6, alpha=0.55, label=f"{ptype}-class pairs")
+    ax.set_yscale("log")
+    ax.set_xticks(np.arange(len(order)))
+    ax.set_xticklabels([geometry_label(g) for g in order], rotation=25, ha="right", fontsize=7)
+    ax.set_ylabel(ylabel)
+    ax.legend(frameon=False, fontsize=7)
+    save(fig, path)
+
+
+def plot_cv_scatter(cv_a: np.ndarray, cv_b: np.ndarray, same: np.ndarray, label_a: str, label_b: str, path: Path):
+    """CV of every pair under geometry a (x) and b (y); below the diagonal: b more stable."""
+    a, b = np.maximum(cv_a, 1e-6), np.maximum(cv_b, 1e-6)
+    lo, hi = 0.8 * min(a.min(), b.min()), 1.25 * max(a.max(), b.max())
+    fig, ax = plt.subplots(figsize=(3.4, 3.3))
+    ax.plot([lo, hi], [lo, hi], color="0.5", lw=0.8, ls="--")
+    ax.scatter(a[same], b[same], s=6, alpha=0.6, color="#4C72B0", lw=0, label="intra-class")
+    ax.scatter(a[~same], b[~same], s=6, alpha=0.6, color="#C44E52", lw=0, label="inter-class")
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlim(lo, hi)
+    ax.set_ylim(lo, hi)
+    ax.set_xlabel(f"CV - {label_a}", fontsize=7)
+    ax.set_ylabel(f"CV - {label_b}", fontsize=7)
+    ax.set_title(f"pairs below the diagonal: {100 * np.mean(cv_b < cv_a):.0f}%")
     ax.legend(frameon=False, fontsize=7)
     save(fig, path)
 

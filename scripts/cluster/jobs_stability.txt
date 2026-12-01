@@ -1,0 +1,76 @@
+# M6 - stability of the latent geometries under retraining (protocol of Syrota, Moreno-Munoz & Hauberg,
+# 2024: the models are retrained with 30 seeds, the distances between fixed pairs of test images are
+# compared through their coefficient of variation across seeds).
+# One run per line: <config> <seed> [key=value overrides] [-m1] [-m4] [+m5] (see jobs_mednist.txt).
+# A (one decoder: pullback, standard and RBF variances) and A_ens (10 decoders: ensemble metric) share
+# their splits, hence the pairs. Seeds are interleaved so that a partial run already compares the two
+# configurations on similar numbers of seeds (10 seeds: keep the first 20 lines).
+# A seeds 0-4 are those of jobs_mednist.txt: skipped if they are already done (full pipeline otherwise).
+# Stability-only runs skip M1, M4 and the geodesic solver check: M2 alone gives the pair distances.
+# A_ens seed 0 also runs M1 (maps of the decoder disagreement and of G) and checks the graph distances
+# of G against optimised geodesics (20 pairs); remove its -m4 to add M4 (ensemble geodesics cost ~S
+# times a pullback geodesic). Inline comments are not allowed on run lines.
+# Submit after jobs_mednist.txt has finished, or on its own, but not at the same time (the same runs
+# would be computed twice). The aggregation below runs once every run has finished.
+#! aggregate: python scripts/m6_stability.py --configs configs/mednist/A.yaml configs/mednist/A_ens.yaml
+
+configs/mednist/A.yaml 0
+configs/mednist/A_ens.yaml 0 -m4 clustering.check_geodesics.n_pairs=20
+configs/mednist/A.yaml 1
+configs/mednist/A_ens.yaml 1 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 2
+configs/mednist/A_ens.yaml 2 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 3
+configs/mednist/A_ens.yaml 3 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 4
+configs/mednist/A_ens.yaml 4 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 5 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 5 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 6 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 6 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 7 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 7 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 8 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 8 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 9 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 9 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 10 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 10 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 11 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 11 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 12 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 12 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 13 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 13 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 14 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 14 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 15 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 15 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 16 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 16 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 17 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 17 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 18 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 18 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 19 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 19 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 20 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 20 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 21 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 21 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 22 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 22 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 23 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 23 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 24 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 24 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 25 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 25 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 26 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 26 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 27 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 27 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 28 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 28 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A.yaml 29 -m1 -m4 clustering.check_geodesics.n_pairs=0
+configs/mednist/A_ens.yaml 29 -m1 -m4 clustering.check_geodesics.n_pairs=0

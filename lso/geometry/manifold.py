@@ -2,7 +2,7 @@
 
 For a generator f(z) = mu(z) + sigma(z) * eps, eps ~ N(0, I_D), the paper's expected metric is
 
-    M(z) = J_mu(z)^T J_mu(z) + J_sigma(z)^T J_sigma(z)        (Eq. 10)
+    M(z) = J_mu(z)^T J_mu(z) + J_sigma(z)^T J_sigma(z)        (Eq. 9, Theorem 1)
 
 This is exactly the pullback metric of the *deterministic* map
 
@@ -128,7 +128,8 @@ class LatentManifold:
 
 
 def build_manifolds(vae, variances: dict, latent_dim: int, eps: float = 0.0, names=None) -> dict:
-    """The four latent geometries compared in M3 (encoder and decoder mean are shared)."""
+    """The latent geometries compared in M3 (encoder and decoder mean are shared); "ensemble" is
+    available for VAEs with several decoders (``model.n_decoders > 1``)."""
     names = names or ["euclidean", "pullback", "vae_mlp", "rbf"]
     out = {}
     for n in names:
@@ -140,6 +141,10 @@ def build_manifolds(vae, variances: dict, latent_dim: int, eps: float = 0.0, nam
             out[n] = LatentManifold(n, latent_dim, vae.decode, variances["mlp"].std, eps)
         elif n == "rbf":
             out[n] = LatentManifold(n, latent_dim, vae.decode, variances["rbf"].std, eps)
+        elif n == "ensemble":   # expected metric of an ensemble of decoders, E_s[J_s^T J_s]
+            if not hasattr(vae.decoder_mean, "stacked"):
+                raise ValueError("metric 'ensemble' needs model.n_decoders > 1")
+            out[n] = LatentManifold(n, latent_dim, vae.decoder_mean.stacked, None, eps)
         else:
             raise ValueError(f"unknown metric {n}")
     return out

@@ -120,7 +120,8 @@ def fit_variance(net: nn.Module, vae: VAE, x_train: torch.Tensor, x_val: torch.T
     var_cfg.loss = "nll"               : minimise 0.5 sum_ij [log sigma^2_j(z_i) + r_ij^2 / sigma^2_j(z_i)]
                                          (same loss for the MLP and the RBF -> fair ablation)
     var_cfg.loss = "mse_to_mlp_logvar" : regress log sigma^2(z) onto ``reference`` (the MLP variance),
-                                         as in the MVA reproduction
+                                         as in the first author's public code (geometric_ml,
+                                         example2.py), reused by the MVA reproduction
     var_cfg.latent = "mean" (z = m_phi(x)) or "sample" (z ~ q_phi(z|x), resampled every batch).
     For the RBF only W is trained (centres and bandwidths are fixed), as in the paper.
     """
@@ -138,7 +139,12 @@ def fit_variance(net: nn.Module, vae: VAE, x_train: torch.Tensor, x_val: torch.T
         net.init_from_residuals(m_tr.to(device), r2_tr.to(device))
 
     params = [p for p in net.parameters() if p.requires_grad]
-    opt = torch.optim.Adam(params, lr=cfg.lr, weight_decay=cfg.get("weight_decay", 0.0))
+    lr = cfg.lr
+    if getattr(net, "parametrization", None) == "projected":
+        # Adam steps have the size of lr in parameter units: make them relative to the scale of W
+        # (the exp parametrisation is scale-free by construction)
+        lr = cfg.lr * float(net.W.detach().mean())
+    opt = torch.optim.Adam(params, lr=lr, weight_decay=cfg.get("weight_decay", 0.0))
     n = len(x_train)
     g = torch.Generator().manual_seed(seed)
     best, best_state, wait, history = float("inf"), None, 0, []

@@ -27,7 +27,7 @@ def test_metric_tensor_of_linear_decoder():
 
 
 def test_metric_equals_sum_of_mean_and_std_terms():
-    """Expected metric (Eq. 10): M = J_mu^T J_mu + J_sigma^T J_sigma."""
+    """Expected metric (Eq. 9): M = J_mu^T J_mu + J_sigma^T J_sigma."""
     W1, W2 = torch.randn(6, 2), torch.randn(6, 2)
     mean_fn = lambda z: torch.tanh(z @ W1.T)  # noqa: E731
     std_fn = lambda z: torch.nn.functional.softplus(z @ W2.T)  # noqa: E731
@@ -72,6 +72,7 @@ def test_euclidean_geodesics_are_straight():
 
 
 def test_optimizer_recovers_straight_line_for_linear_decoder():
+    torch.manual_seed(0)
     A = torch.randn(8, 2)
     man = linear_manifold(A)
     z0, z1 = torch.tensor([[-1.0, 0.0]]), torch.tensor([[1.0, 0.5]])
@@ -137,3 +138,48 @@ def test_resample_polyline_uniform():
     r = resample_polyline(poly, 5)
     steps = np.linalg.norm(np.diff(r, axis=0), axis=1)
     assert np.allclose(steps, 1.0)
+
+
+def test_lbfgs_recovers_straight_line_and_reports_convergence():
+    torch.manual_seed(0)
+    A = torch.randn(8, 2)
+    man = linear_manifold(A)
+    z0, z1 = torch.tensor([[-1.0, 0.0]]), torch.tensor([[1.0, 0.5]])
+    init = straight_line(z0, z1, 12)
+    init[:, 1:-1] += 0.3 * torch.randn_like(init[:, 1:-1])
+    res = optimize_geodesics(man, init, max_iter=500, optimizer="lbfgs", tol=1e-5, upsample=1)
+    true = (A @ (z1 - z0).T).norm().item()
+    assert abs(res.lengths.item() - true) / true < 1e-3
+    assert bool(res.converged.all())
+
+
+def test_unconverged_curves_are_reported():
+    man = barrier_manifold()
+    init = straight_line(torch.tensor([[-1.5, 0.0]]), torch.tensor([[1.5, 0.0]]), 20)
+    init[:, 1:-1, 1] += 0.01                             # start almost on the straight line
+    res = optimize_geodesics(man, init, max_iter=3, lr=1e-2, patience=20)
+    assert not bool(res.converged.any())                 # 3 iterations cannot satisfy the criterion
+
+
+def test_frechet_mean_refinement_constant_metric():
+    """For a constant metric A^T A the Fréchet mean is the arithmetic mean."""
+    from lso.geometry import refine_frechet_mean
+    torch.manual_seed(1)
+    man = linear_manifold(torch.randn(6, 2))
+    members = torch.randn(15, 2)
+    c, _ = refine_frechet_mean(man, torch.tensor([2.0, -2.0]), members, n_points=6, n_steps=300, lr=0.05,
+                               geodesic_kwargs={"max_iter": 30, "upsample": 2})
+    assert torch.allclose(c, members.mean(0), atol=0.03)
+
+
+def test_long_graph_edges_are_subdivided():
+    """A long k-NN / MST edge must not jump over a thin wall between two clusters."""
+    def std_fn(z):
+        return 50.0 * torch.exp(-(z[:, :1] ** 2) / 1e-3).expand(-1, 3)
+    man = LatentManifold("wall", 2, mean_fn=lambda z: z, std_fn=std_fn)
+    rng = np.random.default_rng(0)
+    left = rng.normal([-1.0, 0.0], 0.05, size=(30, 2))
+    right = rng.normal([1.0, 0.0], 0.05, size=(30, 2))
+    g = GeodesicGraph.knn(man, np.concatenate([left, right]).astype(np.float32), k=5)
+    D = g.point_distances(np.stack([left[0], right[0]]).astype(np.float32))
+    assert D[0, 1] > 50.0                                # the wall (height ~50 in sigma) is paid

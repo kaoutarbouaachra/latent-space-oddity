@@ -25,11 +25,13 @@ model:
   activation: tanh        # smooth activations only (the metric needs decoder Jacobians)
   min_encoder_std: 1.0e-4
   conv: {channels: [32, 32], hidden: 1024}
+  n_decoders: 1           # > 1: ensemble of decoders sharing the encoder (Syrota et al., 2024; see A_ens.yaml)
 
 vae:                      # phase 1: encoder + decoder mean, decoder variance fixed
   epochs: 800
   batch_size: 128
-  lr: 8.0e-5
+  lr: 3.0e-4              # chosen on the validation ELBO of C among {8e-5, 3e-4, 1e-3}; 8e-5 (MVA report)
+                          # had not converged after 800 epochs
   weight_decay: 1.0e-5    # L2 regularisation of App. D
   decoder_variance: 0.01  # fixed homoscedastic sigma^2 of phase 1
   learn_decoder_variance: false
@@ -37,10 +39,13 @@ vae:                      # phase 1: encoder + decoder mean, decoder variance fi
   kl_warmup_epochs: 0
   early_stopping_patience: 100
   n_eval_samples: 1
+  decoder_sampling: one   # ensembles only: one (paper: one random decoder per mini-batch) | split (their public
+                          # code: each mini-batch shared out between the decoders) | all
 
 variance:                 # phase 2: decoder variance, encoder and decoder mean frozen
   latent: mean            # mean: z = m_phi(x) | sample: z ~ q_phi(z|x)
-  loss: nll               # nll (same loss for MLP and RBF) | mse_to_mlp_logvar (MVA protocol)
+  loss: nll               # nll (same loss for MLP and RBF) | mse_to_mlp_logvar (authors' public code:
+                          # regress log sigma^2_RBF onto the log-variance of the standard variance network)
   min_var: 1.0e-6         # numerical floor added to both variances
   mlp:
     hidden: [32, 64]
@@ -53,7 +58,9 @@ variance:                 # phase 2: decoder variance, encoder and decoder mean 
     n_centers: 64         # K (paper: 64)
     a: 2.0                # bandwidth factor (paper: 2)
     zeta: 1.0e-6          # beta = W v + zeta -> sigma^2 = 1/zeta far from the data
-    bandwidth_rule: paper # paper (Eq. 12) | mva
+    zeta_rule: fixed      # fixed: the value above | code: zeta = 1 / (1000 x mean sigma_MLP)^2, the rule
+                          # of the authors' public code (maximum std = 1000 x the mean std on the data)
+    bandwidth_rule: paper # paper (Eq. 11, a = 2) | code (authors' public code, used with a = 1.25)
     parametrization: exp  # exp: W = exp(omega) | projected: W >= 0 by projection (paper)
     kmeans_n_init: 10
     epochs: 500
@@ -104,6 +111,12 @@ interpolation:
   close_quantile: 0.25
   far_quantile: 0.75
   n_fine: 200
+
+stability:                # inputs of M6 (stability under retraining), saved by M2 for every seed
+  n_pairs: 500            # fixed pairs of evaluation images, half intra- / half inter-class (Syrota et al.: 100)
+  pair_seed: 0            # the pairs depend only on the split labels and on this seed
+  mc_points: [256, 4096]  # ensembles only: length estimator of the public code of Syrota et al. (independent
+                          # random decoder at each point), along the ensemble geodesics; [] to skip
 
 sensitivity:
   n_centers: [16, 32, 64, 128]

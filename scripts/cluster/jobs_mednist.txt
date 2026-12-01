@@ -1,0 +1,41 @@
+# One run per line: <config> <seed> [key=value overrides] [+m5] [-m4] [-m1]
+#   +m5 : also run M5 (sensitivity to K, a, zeta) after the pipeline
+#   -m4 : skip M4 (interpolations)
+#   -m1 : skip M1 (variance diagnostics and maps)
+# Stability under retraining (M6, ensemble of decoders vs RBF): jobs_stability.txt.
+# Every line is independent: lines can run in parallel (data and splits are prepared first).
+
+# 1. main configurations (A: metric has room; C: negative case), 5 VAEs each
+configs/mednist/A.yaml 0 +m5
+configs/mednist/A.yaml 1
+configs/mednist/A.yaml 2
+configs/mednist/A.yaml 3
+configs/mednist/A.yaml 4
+configs/mednist/C.yaml 0
+configs/mednist/C.yaml 1
+configs/mednist/C.yaml 2
+configs/mednist/C.yaml 3
+configs/mednist/C.yaml 4
+
+# 2. robustness to the VAE (larger encoder / decoder)
+configs/mednist/A_large.yaml 0
+configs/mednist/A_large.yaml 1
+configs/mednist/A_large.yaml 2
+configs/mednist/C_large.yaml 0
+configs/mednist/C_large.yaml 1
+configs/mednist/C_large.yaml 2
+
+# 3. M5 - latent dimension (k-NN graph and k-medoids for every metric when d > 2)
+configs/mednist/A.yaml 0 model.latent_dim=5 clustering.algorithm=kmedoids -m4
+configs/mednist/A.yaml 1 model.latent_dim=5 clustering.algorithm=kmedoids -m4
+configs/mednist/A.yaml 2 model.latent_dim=5 clustering.algorithm=kmedoids -m4
+configs/mednist/A.yaml 0 model.latent_dim=10 clustering.algorithm=kmedoids -m4
+configs/mednist/A.yaml 1 model.latent_dim=10 clustering.algorithm=kmedoids -m4
+configs/mednist/A.yaml 2 model.latent_dim=10 clustering.algorithm=kmedoids -m4
+
+# 4. optional (uncomment): other configurations and more training data
+# configs/mednist/B.yaml 0
+# configs/mednist/B.yaml 1
+# configs/mednist/D.yaml 0
+# configs/mednist/D.yaml 1
+# configs/mednist/C_full.yaml 0

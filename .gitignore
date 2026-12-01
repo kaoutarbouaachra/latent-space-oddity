@@ -17,3 +17,5 @@ venv/
 .vscode/
 .idea/
 .DS_Store
+logs_slurm/
+logs_local/

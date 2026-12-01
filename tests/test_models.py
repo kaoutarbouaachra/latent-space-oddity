@@ -69,3 +69,33 @@ def test_conv_vae_shapes():
     out = vae.loss(x)
     assert torch.isfinite(out["loss"])
     assert vae.decode(torch.randn(4, 2)).shape == (4, 192)
+
+
+def test_encoder_shares_first_layer_as_in_appendix_d():
+    from lso.models import MLPEncoder
+    enc = MLPEncoder(100, 2, (64, 32))
+    assert enc.shared[0].in_features == 100 and enc.shared[0].out_features == 64
+    for head in (enc.mean_net, enc.std_net):
+        lin = [m for m in head if isinstance(m, torch.nn.Linear)]
+        assert [(l.in_features, l.out_features) for l in lin] == [(64, 32), (32, 2)]
+    m, s = enc(torch.rand(5, 100))
+    assert m.shape == (5, 2) and torch.all(s > 0)
+
+
+def test_rbf_sigma_jacobian_matches_the_authors_formula():
+    """J_sigma by autodiff == the closed form of geometric_ml (MlpMeanInvRbfVar.metric_tensor):
+    dsigma/dz = -0.5 dbeta/dz / beta^(3/2), dbeta/dz = -2 W ((lambda (z - c)) * v)."""
+    from lso.geometry import jacobian
+    torch.manual_seed(0)
+    z_train = np.random.default_rng(0).normal(size=(200, 2)).astype(np.float32)
+    net = RBFVariance.from_embeddings(z_train, out_dim=7, n_centers=5, a=2.0, zeta=1e-3, min_var=0.0)
+    with torch.no_grad():
+        net.omega.copy_(torch.randn_like(net.omega))
+    z = torch.randn(4, 2)
+    J = jacobian(net.std, z)                                         # (B, D, d)
+    for b in range(len(z)):
+        v = net.kernels(z[b:b + 1])[0]                               # (K,)
+        beta = net.W @ v + net.zeta                                  # (D,)
+        dbeta = -2 * net.W @ (net.lambdas[:, None] * (z[b] - net.centers) * v[:, None])   # (D, d)
+        dsigma = -0.5 * dbeta / beta[:, None] ** 1.5
+        assert torch.allclose(J[b], dsigma, rtol=1e-4, atol=1e-6)

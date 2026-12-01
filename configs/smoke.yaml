@@ -36,3 +36,6 @@ sensitivity:
   zeta: [1.0e-6, 1.0e-2]
   eval_val_subsets: 1
   eval_test_subsets: 2
+stability:
+  n_pairs: 60
+  mc_points: [32, 256]
