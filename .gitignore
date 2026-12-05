@@ -19,3 +19,4 @@ venv/
 .DS_Store
 logs_slurm/
 logs_local/
+/results_mednist.tar.gz
