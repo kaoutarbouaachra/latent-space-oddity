@@ -1,7 +1,4 @@
-"""Phase 2 - fit the MLP and RBF decoder variances (VAE frozen).
-
-Usage: python scripts/train_variance.py --config configs/mednist/C.yaml [key=value ...]
-"""
+"""Phase 2 - we fit the MLP and RBF decoder variances (VAE frozen)."""
 import sys
 from pathlib import Path
 

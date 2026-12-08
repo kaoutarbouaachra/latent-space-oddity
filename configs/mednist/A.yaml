@@ -1,4 +1,4 @@
-# A - different modalities and anatomies (expected easiest)
+# A - different modalities and anatomies 
 _base_: base.yaml
 name: A
 dataset:

@@ -1,7 +1,4 @@
-"""Step 1 - download the dataset, check it, build the splits of a configuration and plot samples.
-
-Usage: python scripts/prepare_data.py --config configs/mednist/C.yaml
-"""
+"""Step 1 - we download the dataset, we check it, webuild the splits of a configuration and  we plot samples."""
 import sys
 from pathlib import Path
 

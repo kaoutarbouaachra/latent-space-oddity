@@ -1,7 +1,4 @@
 # C with (almost) all the images of its classes for training: 8 400 train images per class
-# (AbdomenCT has 9 654 unique images: 8 400 + 200 val + 1 000 test). Validation and test
-# splits keep the protocol sizes, so the evaluation (M2-M4) is directly comparable to C.
-# Other configurations: A <= 7 700 (BreastMRI), B <= 8 400, D <= 7 700 per class.
 _base_: C.yaml
 name: C_full
 data:

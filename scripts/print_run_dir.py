@@ -1,7 +1,4 @@
-"""Print the run directory of a configuration (used by the cluster scripts to resume runs).
-
-Usage: python scripts/print_run_dir.py --config configs/mednist/A.yaml seed=1 [key=value ...]
-"""
+"""Print the run directory of a configuration."""
 import sys
 from pathlib import Path
 

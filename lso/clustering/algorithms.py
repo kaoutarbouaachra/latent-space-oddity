@@ -1,14 +1,4 @@
-"""Euclidean k-means, Riemannian k-means (Fréchet means) and k-medoids.
-
-Riemannian k-means minimises sum_i min_k d_M(z_i, c_k)^2 where the centres c_k are Fréchet
-means. In d = 2 the centres are searched over the nodes of the fine latent grid graph: with
-the point-to-node geodesic distances from Dijkstra, both the assignment and the Fréchet-mean
-steps are exact on the grid (resolution-limited). An optional continuous refinement of the
-final centres is available in ``lso.geometry.refine_frechet_mean``.
-
-k-medoids works on any distance matrix and is the fallback for d > 2 (protocol: report it as
-an adaptation, not an exact reproduction of k-means).
-"""
+"""Euclidean k-means, Riemannian k-means with Fréchet means, and k-medoids for higher-dimensional latent spaces."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -62,14 +52,14 @@ def graph_kmeans(D_pn: np.ndarray, D_pp: np.ndarray, point_nodes: np.ndarray, no
         for it in range(1, max_iter + 1):
             dist = D_pn[:, centers]                                   # (n, K)
             new_labels = dist.argmin(1)
-            for k in range(K):                                        # re-seed empty clusters
+            for k in range(K):                                       
                 if not np.any(new_labels == k):
                     far = dist.min(1).argmax()
                     centers[k] = point_nodes[far]
                     new_labels[far] = k
             new_centers = centers.copy()
             for k in range(K):
-                new_centers[k] = D2[new_labels == k].sum(0).argmin()  # Fréchet mean on the grid
+                new_centers[k] = D2[new_labels == k].sum(0).argmin()  
             if labels is not None and np.array_equal(new_labels, labels) and np.array_equal(new_centers, centers):
                 break
             labels, centers = new_labels, new_centers

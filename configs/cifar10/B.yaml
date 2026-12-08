@@ -1,5 +1,0 @@
-# B - vehicles (similar man-made objects)
-_base_: base.yaml
-name: B
-dataset:
-  classes: [automobile, ship, truck]

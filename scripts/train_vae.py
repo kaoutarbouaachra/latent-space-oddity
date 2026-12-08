@@ -1,7 +1,4 @@
-"""Step 2 - train the VAE (encoder + decoder mean, fixed decoder variance).
-
-Usage: python scripts/train_vae.py --config configs/mednist/C.yaml [key=value ...]
-"""
+"""Step 2  train the VAE (encoder + decoder mean, fixed decoder variance)."""
 import sys
 from pathlib import Path
 

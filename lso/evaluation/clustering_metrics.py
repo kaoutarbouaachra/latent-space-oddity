@@ -1,15 +1,5 @@
-"""Clustering scores.
+"""Clustering evaluation using F-measure, ARI, NMI and accuracy."""
 
-F-measure (the score of Table 1 in the paper). Several conventions exist; we report two:
-
-* ``f_measure`` (default, class-based, Larsen & Aone 1999):
-      F = sum_c (n_c / n) max_k F(c, k),  F(c, k) = 2 P R / (P + R),
-      P = n_ck / n_k (precision of cluster k for class c), R = n_ck / n_c (recall).
-* ``pairwise_f_measure``: precision / recall over the n(n-1)/2 point pairs
-  ("same cluster" vs "same class").
-
-Plus ARI, NMI and the clustering accuracy after optimal (Hungarian) label matching.
-"""
 from __future__ import annotations
 
 from typing import Dict
@@ -21,7 +11,7 @@ from sklearn.metrics.cluster import contingency_matrix, pair_confusion_matrix
 
 
 def f_measure(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    C = contingency_matrix(y_true, y_pred).astype(float)     # (classes, clusters)
+    C = contingency_matrix(y_true, y_pred).astype(float)
     n_c = C.sum(1, keepdims=True)
     n_k = C.sum(0, keepdims=True)
     P = C / np.maximum(n_k, 1)

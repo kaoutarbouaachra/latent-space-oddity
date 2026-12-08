@@ -1,4 +1,4 @@
-# D (optional) - the six classes
+# D the six classes
 _base_: base.yaml
 name: D
 dataset:
