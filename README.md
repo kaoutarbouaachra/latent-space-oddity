@@ -47,19 +47,6 @@ All four geometries are evaluated using the same encoder and decoder mean within
 The RBF geometry corresponds to the construction proposed in the original paper. The deterministic pullback provides a reference without an explicit uncertainty term. Comparing these geometries on a shared latent representation allows us to assess the additional contribution of uncertainty.
 
 
-## Experimental pipeline
-
-1. **Data preparation (`prepare_data.py`).** Download the dataset and create fixed training, validation and test splits.
-
-2. **VAE training (`train_vae.py`).** Train the encoder and decoder mean with a fixed decoder variance.
-
-3. **Variance estimation (`train_variance.py`).** Freeze the encoder and decoder mean, then fit the MLP and RBF variance networks using the same Gaussian negative log-likelihood.
-
-4. **Evaluation.** Run the variance, clustering, metric ablation, interpolation and sensitivity experiments.
-
-5. **Aggregation (`aggregate.py`).** Summarize the results across independent training seeds.
-
-
 
 ## Citation
 
