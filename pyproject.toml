@@ -5,9 +5,10 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "lso"
 version = "0.1.0"
-description = "Latent Space Oddity revisited: Riemannian geometry of VAE latent spaces on Medical-MNIST and CIFAR-10"
+description = "Riemannian geometry of VAE latent spaces on Medical-MNIST"
 readme = "README.md"
 requires-python = ">=3.9"
+
 dependencies = [
     "torch>=2.0",
     "torchvision>=0.15",
